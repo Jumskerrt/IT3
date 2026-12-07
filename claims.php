@@ -39,22 +39,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])
     ) {
         $error = "Invalid request. Please refresh the page and try again.";
+
     } elseif (!$item_id) {
         $error = "Invalid item selected.";
+
     } elseif (strlen($proof_description) < 10) {
         $error = "Please provide more details about your proof of ownership.";
+
     } else {
 
         try {
+
+            // Start transaction
             $pdo->beginTransaction();
 
-            // Lock the item while processing the claim
+            // Lock item while processing claim
             $stmt = $pdo->prepare("
                 SELECT *
                 FROM items
                 WHERE item_id = ?
                 FOR UPDATE
             ");
+
             $stmt->execute([$item_id]);
             $item = $stmt->fetch();
 
@@ -82,6 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 AND claim_status IN ('pending', 'approved')
                 LIMIT 1
             ");
+
             $check->execute([$item_id]);
 
             if ($check->fetch()) {
@@ -91,7 +98,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // Insert claim
             $stmt = $pdo->prepare("
                 INSERT INTO claims
-                (item_id, user_id, proof_description, claim_status)
+                (
+                    item_id,
+                    user_id,
+                    proof_description,
+                    claim_status
+                )
                 VALUES (?, ?, ?, 'pending')
             ");
 
@@ -101,32 +113,67 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $proof_description
             ]);
 
-            // Mark item as awaiting claim review
+            // Update item status
             $stmt = $pdo->prepare("
                 UPDATE items
                 SET status = 'claim_pending'
                 WHERE item_id = ?
             ");
+
             $stmt->execute([$item_id]);
 
+            // Get all active administrators
+            $adminStmt = $pdo->query("
+                SELECT user_id
+                FROM users
+                WHERE role = 'admin'
+                AND account_status = 'active'
+            ");
+
+            $admins = $adminStmt->fetchAll();
+
+            // Prepare notification
+            $notificationStmt = $pdo->prepare("
+                INSERT INTO notifications
+                (user_id, message)
+                VALUES (?, ?)
+            ");
+
+            $message = "New ownership claim submitted by " .
+                       $_SESSION['full_name'] .
+                       " for the found item: " .
+                       $item['item_name'] .
+                       ". Please review the claim in the admin dashboard.";
+
+            // Notify all active administrators
+            foreach ($admins as $admin) {
+
+                $notificationStmt->execute([
+                    $admin['user_id'],
+                    $message
+                ]);
+            }
+
+            // Save all database changes
             $pdo->commit();
 
             $success = "Your claim has been submitted successfully! Please wait for admin review.";
 
+            // Generate a new CSRF token
             $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
 
+            // Roll back if something fails
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
 
-            $error = $e instanceof PDOException
-                ? "Unable to submit your claim. Please try again."
-                : $e->getMessage();
-
             if ($e instanceof PDOException) {
                 error_log($e->getMessage());
+                $error = "Unable to submit your claim. Please try again.";
+            } else {
+                $error = $e->getMessage();
             }
         }
     }
@@ -136,6 +183,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $selected_item = null;
 
 if ($item_id) {
+
     $stmt = $pdo->prepare("
         SELECT
             items.*,
@@ -156,7 +204,7 @@ if ($item_id) {
     $stmt->execute([$item_id, $user_id]);
     $selected_item = $stmt->fetch();
 
-    if (!$selected_item && $error === '') {
+    if (!$selected_item && $error === '' && $success === '') {
         $error = "This item is not available for claiming.";
     }
 }
@@ -179,17 +227,33 @@ $stmt = $pdo->prepare("
 $stmt->execute([$user_id]);
 $my_claims = $stmt->fetchAll();
 
+// Get unread notification count
+$stmt = $pdo->prepare("
+    SELECT COUNT(*)
+    FROM notifications
+    WHERE user_id = ?
+    AND is_read = 0
+");
+
+$stmt->execute([$user_id]);
+$unread_count = (int) $stmt->fetchColumn();
+
+// Claim status badge color
 function claimStatusClass($status)
 {
     switch ($status) {
         case 'pending':
             return 'warning';
+
         case 'approved':
             return 'success';
+
         case 'rejected':
             return 'danger';
+
         case 'completed':
             return 'primary';
+
         default:
             return 'secondary';
     }
@@ -217,34 +281,60 @@ function claimStatusClass($status)
         </a>
 
         <button class="navbar-toggler" type="button"
-                data-bs-toggle="collapse" data-bs-target="#navbarMenu">
+                data-bs-toggle="collapse"
+                data-bs-target="#navbarMenu">
             <span class="navbar-toggler-icon"></span>
         </button>
 
         <div class="collapse navbar-collapse" id="navbarMenu">
+
             <ul class="navbar-nav ms-auto">
 
                 <li class="nav-item">
-                    <a class="nav-link" href="dashboard.php">Dashboard</a>
+                    <a class="nav-link" href="dashboard.php">
+                        Dashboard
+                    </a>
                 </li>
 
                 <li class="nav-item">
-                    <a class="nav-link" href="items.php">Browse Items</a>
+                    <a class="nav-link" href="items.php">
+                        Browse Items
+                    </a>
                 </li>
 
                 <li class="nav-item">
-                    <a class="nav-link" href="report.php">Report Item</a>
+                    <a class="nav-link" href="report.php">
+                        Report Item
+                    </a>
                 </li>
 
                 <li class="nav-item">
-                    <a class="nav-link active" href="claims.php">My Claims</a>
+                    <a class="nav-link active" href="claims.php">
+                        My Claims
+                    </a>
                 </li>
 
                 <li class="nav-item">
-                    <a class="nav-link" href="logout.php">Logout</a>
+                    <a class="nav-link" href="notifications.php">
+                        Notifications
+
+                        <?php if ($unread_count > 0): ?>
+                            <span class="badge bg-danger">
+                                <?= $unread_count ?>
+                            </span>
+                        <?php endif; ?>
+
+                    </a>
+                </li>
+
+                <li class="nav-item">
+                    <a class="nav-link" href="logout.php">
+                        Logout
+                    </a>
                 </li>
 
             </ul>
+
         </div>
     </div>
 </nav>
@@ -258,15 +348,19 @@ function claimStatusClass($status)
     </p>
 
     <?php if ($error !== ''): ?>
+
         <div class="alert alert-danger">
             <?= htmlspecialchars($error) ?>
         </div>
+
     <?php endif; ?>
 
     <?php if ($success !== ''): ?>
+
         <div class="alert alert-success">
             <?= htmlspecialchars($success) ?>
         </div>
+
     <?php endif; ?>
 
     <!-- Claim Form -->
@@ -282,15 +376,19 @@ function claimStatusClass($status)
 
                 <div class="row g-4">
 
-                    <?php if (!empty($selected_item['image']) &&
-                        is_file(__DIR__ . '/' . $selected_item['image'])): ?>
+                    <?php if (
+                        !empty($selected_item['image']) &&
+                        is_file(__DIR__ . '/' . $selected_item['image'])
+                    ): ?>
 
                         <div class="col-md-4">
+
                             <img
                                 src="<?= htmlspecialchars($selected_item['image']) ?>"
                                 class="img-fluid rounded"
                                 alt="Found item"
                             >
+
                         </div>
 
                     <?php endif; ?>
@@ -322,13 +420,20 @@ function claimStatusClass($status)
 
                 <hr>
 
-                <form method="POST" action="claims.php?item_id=<?= (int)$selected_item['item_id'] ?>">
+                <form method="POST"
+                      action="claims.php?item_id=<?= (int)$selected_item['item_id'] ?>">
 
-                    <input type="hidden" name="csrf_token"
-                           value="<?= htmlspecialchars($_SESSION['csrf_token']) ?>">
+                    <input
+                        type="hidden"
+                        name="csrf_token"
+                        value="<?= htmlspecialchars($_SESSION['csrf_token']) ?>"
+                    >
 
-                    <input type="hidden" name="item_id"
-                           value="<?= (int)$selected_item['item_id'] ?>">
+                    <input
+                        type="hidden"
+                        name="item_id"
+                        value="<?= (int)$selected_item['item_id'] ?>"
+                    >
 
                     <div class="mb-3">
 
@@ -381,6 +486,7 @@ function claimStatusClass($status)
                     <table class="table table-hover align-middle">
 
                         <thead class="table-light">
+
                             <tr>
                                 <th>Item</th>
                                 <th>Location</th>
@@ -389,6 +495,7 @@ function claimStatusClass($status)
                                 <th>Status</th>
                                 <th>Admin Remarks</th>
                             </tr>
+
                         </thead>
 
                         <tbody>
@@ -414,9 +521,11 @@ function claimStatusClass($status)
                                     </td>
 
                                     <td>
+
                                         <span class="badge bg-<?= claimStatusClass($claim['claim_status']) ?>">
                                             <?= htmlspecialchars(ucfirst($claim['claim_status'])) ?>
                                         </span>
+
                                     </td>
 
                                     <td>
