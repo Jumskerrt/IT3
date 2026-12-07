@@ -1,8 +1,9 @@
+
 <?php
 
-// Database connection settings
+// Database connection
 $host = 'localhost';
-$dbname = 'smart_lost_found_db';
+$dbname = 'ChuyZ_FindIt';
 $username = 'root';
 $password = '';
 
@@ -17,7 +18,8 @@ try {
     $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
 
 } catch (PDOException $e) {
-    die("Database connection failed: " . $e->getMessage());
+    error_log($e->getMessage());
+    die("Database connection failed. Check your database settings.");
 }
 
 // Start session
@@ -26,6 +28,6 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 // Project URL
-define('BASE_URL', '/smart-lost-found/');
+define('BASE_URL', '/ChuyZ_FindIt/');
 
 ?>

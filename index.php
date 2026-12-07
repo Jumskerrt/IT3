@@ -8,7 +8,7 @@ require_once 'config.php';
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Smart School Lost and Found</title>
+    <title>ChuyZ FindIt - Lost and Found</title>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
 </head>
@@ -17,7 +17,7 @@ require_once 'config.php';
 <nav class="navbar navbar-dark bg-primary">
     <div class="container">
         <a class="navbar-brand fw-bold" href="index.php">
-            Smart Lost and Found
+            ChuyZ FindIt
         </a>
 
         <div>
@@ -30,7 +30,7 @@ require_once 'config.php';
 <div class="container py-5 text-center">
 
     <h1 class="fw-bold mb-3">
-        Smart School Lost and Found Management System
+        ChuyZ FindIt - Lost and Found Management System
     </h1>
 
     <p class="text-muted fs-5">
@@ -85,7 +85,7 @@ require_once 'config.php';
 
 <footer class="text-center py-3 bg-white">
     <p class="text-muted mb-0">
-        &copy; <?php echo date('Y'); ?> Smart School Lost and Found
+        &copy; <?php echo date('Y'); ?> ChuyZ FindIt
     </p>
 </footer>
 
