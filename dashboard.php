@@ -2,13 +2,13 @@
 <?php
 require_once 'config.php';
 
-// Check if user is logged in
+// Check login
 if (!isset($_SESSION['user_id'])) {
     header("Location: login.php");
     exit;
 }
 
-// Allow students only
+// Only students can access this page
 if ($_SESSION['role'] !== 'student') {
     header("Location: admin.php");
     exit;
@@ -16,48 +16,49 @@ if ($_SESSION['role'] !== 'student') {
 
 $user_id = $_SESSION['user_id'];
 
-// Count approved lost items
+// Get dashboard statistics
 $stmt = $pdo->prepare("
-    SELECT COUNT(*) 
-    FROM items 
-    WHERE report_type = 'lost' AND status = 'approved'
-");
-$stmt->execute();
-$total_lost = $stmt->fetchColumn();
-
-// Count approved found items
-$stmt = $pdo->prepare("
-    SELECT COUNT(*) 
-    FROM items 
-    WHERE report_type = 'found' AND status = 'approved'
-");
-$stmt->execute();
-$total_found = $stmt->fetchColumn();
-
-// Count items reported by the current student
-$stmt = $pdo->prepare("
-    SELECT COUNT(*) 
-    FROM items 
+    SELECT
+        SUM(CASE WHEN report_type = 'lost' AND status = 'approved' THEN 1 ELSE 0 END) AS lost_items,
+        SUM(CASE WHEN report_type = 'found' AND status = 'approved' THEN 1 ELSE 0 END) AS found_items,
+        COUNT(*) AS my_reports
+    FROM items
     WHERE user_id = ?
 ");
 $stmt->execute([$user_id]);
-$my_reports = $stmt->fetchColumn();
+$stats = $stmt->fetch();
 
-// Count claims submitted by the current student
+// Get user's claims count
 $stmt = $pdo->prepare("
-    SELECT COUNT(*) 
-    FROM claims 
+    SELECT COUNT(*)
+    FROM claims
     WHERE user_id = ?
 ");
 $stmt->execute([$user_id]);
 $my_claims = $stmt->fetchColumn();
 
-// Get recent reports
+// Get unread notifications count
 $stmt = $pdo->prepare("
-    SELECT item_id, item_name, report_type, location, status, created_at
+    SELECT COUNT(*)
+    FROM notifications
+    WHERE user_id = ? AND is_read = 0
+");
+$stmt->execute([$user_id]);
+$unread_notifications = $stmt->fetchColumn();
+
+// Get latest reports
+$stmt = $pdo->prepare("
+    SELECT
+        items.item_name,
+        items.report_type,
+        items.status,
+        items.created_at,
+        categories.category_name
     FROM items
-    WHERE user_id = ?
-    ORDER BY created_at DESC
+    LEFT JOIN categories
+        ON items.category_id = categories.category_id
+    WHERE items.user_id = ?
+    ORDER BY items.created_at DESC
     LIMIT 5
 ");
 $stmt->execute([$user_id]);
@@ -73,205 +74,210 @@ $recent_reports = $stmt->fetchAll();
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
 </head>
-
 <body class="bg-light">
 
-<nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark">
     <div class="container">
-        <a class="navbar-brand fw-bold" href="dashboard.php">
-            ChuyZ FindIt
-        </a>
+        <a class="navbar-brand" href="dashboard.php">ChuyZ FindIt</a>
 
-        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarMenu">
+        <button class="navbar-toggler" type="button"
+                data-bs-toggle="collapse" data-bs-target="#navbarNav">
             <span class="navbar-toggler-icon"></span>
         </button>
 
-        <div class="collapse navbar-collapse" id="navbarMenu">
-            <ul class="navbar-nav me-auto">
-                <li class="nav-item">
-                    <a class="nav-link active" href="dashboard.php">Dashboard</a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link" href="items.php">Browse Items</a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link" href="report.php">Report Item</a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link" href="claims.php">My Claims</a>
-                </li>
-            </ul>
+        <div class="collapse navbar-collapse" id="navbarNav">
+            <div class="navbar-nav ms-auto">
+                <a class="nav-link active" href="dashboard.php">Dashboard</a>
+                <a class="nav-link" href="items.php">Browse Items</a>
+                <a class="nav-link" href="report.php">Report Item</a>
+                <a class="nav-link" href="claims.php">My Claims</a>
 
-            <span class="navbar-text text-white me-3">
-                <?= htmlspecialchars($_SESSION['full_name']) ?>
-            </span>
+                <a class="nav-link" href="notifications.php">
+                    Notifications
+                    <?php if ($unread_notifications > 0): ?>
+                        <span class="badge bg-danger">
+                            <?= (int)$unread_notifications ?>
+                        </span>
+                    <?php endif; ?>
+                </a>
 
-            <a href="logout.php" class="btn btn-outline-light btn-sm">
-                Logout
-            </a>
+                <a class="nav-link" href="logout.php">Logout</a>
+            </div>
         </div>
     </div>
 </nav>
 
-<div class="container py-4">
+<div class="container py-5">
 
     <div class="mb-4">
-        <h2 class="fw-bold">
+        <h2>
             Welcome, <?= htmlspecialchars($_SESSION['full_name']) ?>!
         </h2>
         <p class="text-muted">
-            Manage your lost and found reports from your dashboard.
+            Welcome to your ChuyZ FindIt student dashboard.
         </p>
     </div>
 
-    <!-- Dashboard statistics -->
-    <div class="row g-4 mb-4">
+    <!-- Statistics -->
+    <div class="row g-3 mb-4">
 
         <div class="col-md-3">
-            <div class="card shadow-sm border-0 h-100">
+            <div class="card shadow-sm border-0">
                 <div class="card-body">
-                    <h6 class="text-muted">Lost Items</h6>
-                    <h2 class="fw-bold text-danger">
-                        <?= $total_lost ?>
-                    </h2>
+                    <h6 class="text-muted">Approved Lost Items</h6>
+                    <h2><?= (int)($stats['lost_items'] ?? 0) ?></h2>
                 </div>
             </div>
         </div>
 
         <div class="col-md-3">
-            <div class="card shadow-sm border-0 h-100">
+            <div class="card shadow-sm border-0">
                 <div class="card-body">
-                    <h6 class="text-muted">Found Items</h6>
-                    <h2 class="fw-bold text-success">
-                        <?= $total_found ?>
-                    </h2>
+                    <h6 class="text-muted">Approved Found Items</h6>
+                    <h2><?= (int)($stats['found_items'] ?? 0) ?></h2>
                 </div>
             </div>
         </div>
 
         <div class="col-md-3">
-            <div class="card shadow-sm border-0 h-100">
+            <div class="card shadow-sm border-0">
                 <div class="card-body">
                     <h6 class="text-muted">My Reports</h6>
-                    <h2 class="fw-bold text-primary">
-                        <?= $my_reports ?>
-                    </h2>
+                    <h2><?= (int)($stats['my_reports'] ?? 0) ?></h2>
                 </div>
             </div>
         </div>
 
         <div class="col-md-3">
-            <div class="card shadow-sm border-0 h-100">
+            <div class="card shadow-sm border-0">
                 <div class="card-body">
                     <h6 class="text-muted">My Claims</h6>
-                    <h2 class="fw-bold text-warning">
-                        <?= $my_claims ?>
-                    </h2>
+                    <h2><?= (int)$my_claims ?></h2>
                 </div>
             </div>
         </div>
 
     </div>
 
-    <!-- Quick actions -->
+    <!-- Notifications -->
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body d-flex justify-content-between align-items-center">
+            <div>
+                <h5 class="mb-1">Notifications</h5>
+                <?php if ($unread_notifications > 0): ?>
+                    <p class="text-muted mb-0">
+                        You have <?= (int)$unread_notifications ?> unread notification(s).
+                    </p>
+                <?php else: ?>
+                    <p class="text-muted mb-0">
+                        You're all caught up!
+                    </p>
+                <?php endif; ?>
+            </div>
+
+            <a href="notifications.php" class="btn btn-primary">
+                View Notifications
+            </a>
+        </div>
+    </div>
+
+    <!-- Quick Actions -->
     <div class="card shadow-sm border-0 mb-4">
         <div class="card-body">
-
-            <h5 class="fw-bold mb-3">Quick Actions</h5>
+            <h5 class="mb-3">Quick Actions</h5>
 
             <a href="report.php" class="btn btn-primary me-2 mb-2">
-                Report Lost or Found Item
+                Report an Item
             </a>
 
-            <a href="items.php" class="btn btn-outline-primary me-2 mb-2">
+            <a href="items.php" class="btn btn-success me-2 mb-2">
                 Browse Items
             </a>
 
-            <a href="claims.php" class="btn btn-outline-success mb-2">
+            <a href="claims.php" class="btn btn-warning mb-2">
                 View My Claims
             </a>
-
         </div>
     </div>
 
-    <!-- Recent reports -->
+    <!-- Recent Reports -->
     <div class="card shadow-sm border-0">
         <div class="card-body">
+            <h5 class="mb-3">My Recent Reports</h5>
 
-            <h5 class="fw-bold mb-3">My Recent Reports</h5>
+            <?php if (empty($recent_reports)): ?>
 
-            <div class="table-responsive">
-                <table class="table table-hover align-middle">
+                <div class="alert alert-info mb-0">
+                    You haven't submitted any reports yet.
+                </div>
 
-                    <thead class="table-light">
-                        <tr>
-                            <th>Item Name</th>
-                            <th>Type</th>
-                            <th>Location</th>
-                            <th>Status</th>
-                            <th>Date Reported</th>
-                        </tr>
-                    </thead>
+            <?php else: ?>
 
-                    <tbody>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead class="table-dark">
+                            <tr>
+                                <th>Item Name</th>
+                                <th>Category</th>
+                                <th>Type</th>
+                                <th>Status</th>
+                                <th>Date Reported</th>
+                            </tr>
+                        </thead>
 
-                        <?php if (count($recent_reports) > 0): ?>
-
-                            <?php foreach ($recent_reports as $item): ?>
-
+                        <tbody>
+                            <?php foreach ($recent_reports as $report): ?>
                                 <tr>
                                     <td>
-                                        <?= htmlspecialchars($item['item_name']) ?>
+                                        <?= htmlspecialchars($report['item_name']) ?>
                                     </td>
 
                                     <td>
-                                        <?= ucfirst(htmlspecialchars($item['report_type'])) ?>
+                                        <?= htmlspecialchars($report['category_name'] ?? 'Uncategorized') ?>
                                     </td>
 
                                     <td>
-                                        <?= htmlspecialchars($item['location']) ?>
+                                        <?= ucfirst(htmlspecialchars($report['report_type'])) ?>
                                     </td>
 
                                     <td>
-                                        <span class="badge bg-secondary">
-                                            <?= ucfirst(htmlspecialchars($item['status'])) ?>
+                                        <?php
+                                        $status = $report['status'];
+                                        $badge = 'secondary';
+
+                                        if ($status === 'approved') {
+                                            $badge = 'success';
+                                        } elseif ($status === 'pending') {
+                                            $badge = 'warning';
+                                        } elseif ($status === 'rejected') {
+                                            $badge = 'danger';
+                                        } elseif ($status === 'claimed' || $status === 'claim_pending') {
+                                            $badge = 'info';
+                                        } elseif ($status === 'returned') {
+                                            $badge = 'primary';
+                                        }
+                                        ?>
+
+                                        <span class="badge bg-<?= $badge ?>">
+                                            <?= ucfirst(str_replace('_', ' ', htmlspecialchars($status))) ?>
                                         </span>
                                     </td>
 
                                     <td>
-                                        <?= date('M d, Y', strtotime($item['created_at'])) ?>
+                                        <?= date('M d, Y', strtotime($report['created_at'])) ?>
                                     </td>
                                 </tr>
-
                             <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
 
-                        <?php else: ?>
-
-                            <tr>
-                                <td colspan="5" class="text-center text-muted py-4">
-                                    You have not submitted any reports yet.
-                                </td>
-                            </tr>
-
-                        <?php endif; ?>
-
-                    </tbody>
-
-                </table>
-            </div>
-
+            <?php endif; ?>
         </div>
     </div>
 
 </div>
 
-<footer class="text-center py-3 mt-4 bg-white">
-    <p class="text-muted mb-0">
-        &copy; <?= date('Y') ?> ChuyZ FindIt
-    </p>
-</footer>
-
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
-
 </body>
 </html>
