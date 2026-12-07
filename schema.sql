@@ -11,9 +11,7 @@ COLLATE utf8mb4_general_ci;
 
 USE ChuyZ_FindIt;
 
--- ============================================
--- 1. USERS TABLE
--- ============================================
+
 
 CREATE TABLE IF NOT EXISTS users (
     user_id INT(11) NOT NULL AUTO_INCREMENT,
@@ -31,9 +29,7 @@ DEFAULT CHARSET=utf8mb4
 COLLATE=utf8mb4_general_ci;
 
 
--- ============================================
--- 2. CATEGORIES TABLE
--- ============================================
+
 
 CREATE TABLE IF NOT EXISTS categories (
     category_id INT(11) NOT NULL AUTO_INCREMENT,
@@ -47,9 +43,7 @@ DEFAULT CHARSET=utf8mb4
 COLLATE=utf8mb4_general_ci;
 
 
--- ============================================
--- 3. ITEMS TABLE
--- ============================================
+
 
 CREATE TABLE IF NOT EXISTS items (
     item_id INT(11) NOT NULL AUTO_INCREMENT,
@@ -103,9 +97,7 @@ DEFAULT CHARSET=utf8mb4
 COLLATE=utf8mb4_general_ci;
 
 
--- ============================================
--- 4. CLAIMS TABLE
--- ============================================
+
 
 CREATE TABLE IF NOT EXISTS claims (
     claim_id INT(11) NOT NULL AUTO_INCREMENT,
