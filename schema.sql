@@ -13,7 +13,7 @@ USE ChuyZ_FindIt;
 
 -- ============================================
 -- 1. USERS TABLE
--- ============================================
+
 
 CREATE TABLE IF NOT EXISTS users (
     user_id INT(11) NOT NULL AUTO_INCREMENT,
