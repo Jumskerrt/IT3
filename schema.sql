@@ -197,6 +197,27 @@ VALUES
 ('Others', 'Other miscellaneous items');
 
 
+-- admin --
+
+INSERT INTO users
+(
+    student_number,
+    full_name,
+    email,
+    password,
+    role,
+    account_status
+)
+VALUES
+(
+    NULL,
+    'ChuyZ Administrator',
+    'admin@school.com',
+    '$2y$12$eU5kK4En62k42T1e5yyGWuHyCgto8Pz09NJIN9q02Hnu7pNKwPWum',
+    'admin',
+    'active'
+);
+
 -- ============================================
 -- END OF DATABASE SCHEMA
 -- ============================================

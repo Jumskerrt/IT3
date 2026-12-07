@@ -42,6 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])
     ) {
         $error = "Invalid request. Please refresh the page and try again.";
+
     } else {
 
         $item_name = trim($_POST['item_name'] ?? '');
@@ -61,12 +62,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $date_reported === ''
         ) {
             $error = "Please complete all required fields.";
+
         } elseif (!in_array($report_type, ['lost', 'found'], true)) {
             $error = "Please select a valid report type.";
+
         } elseif (!ctype_digit($category_id)) {
             $error = "Please select a valid category.";
-        } elseif (strtotime($date_reported) === false) {
+
+        } elseif (
+            !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date_reported) ||
+            !checkdate(
+                (int)substr($date_reported, 5, 2),
+                (int)substr($date_reported, 8, 2),
+                (int)substr($date_reported, 0, 4)
+            ) ||
+            $date_reported > date('Y-m-d')
+        ) {
             $error = "Please enter a valid date.";
+
         } else {
 
             // Check if category exists
@@ -77,6 +90,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if (!$checkCategory->fetch()) {
                 $error = "The selected category does not exist.";
+
             } else {
 
                 $image_path = null;
@@ -90,8 +104,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     if ($_FILES['image']['error'] !== UPLOAD_ERR_OK) {
                         $error = "There was a problem uploading your image.";
+
                     } elseif ($_FILES['image']['size'] > 5 * 1024 * 1024) {
                         $error = "Image must not exceed 5MB.";
+
                     } else {
 
                         $tmp_name = $_FILES['image']['tmp_name'];
@@ -107,8 +123,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                         if (!isset($allowed_types[$mime_type])) {
                             $error = "Only JPG, PNG, and WEBP images are allowed.";
+
                         } elseif (getimagesize($tmp_name) === false) {
                             $error = "The uploaded file is not a valid image.";
+
                         } else {
 
                             $upload_dir = __DIR__ . '/uploads/';
@@ -118,6 +136,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 !mkdir($upload_dir, 0755, true)
                             ) {
                                 $error = "Unable to create the uploads folder.";
+
                             } else {
 
                                 $file_name = bin2hex(random_bytes(16))
@@ -129,6 +148,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 if (move_uploaded_file($tmp_name, $destination)) {
                                     $image_path = 'uploads/' . $file_name;
                                     $uploaded_file = $destination;
+
                                 } else {
                                     $error = "Unable to save the uploaded image.";
                                 }
@@ -137,9 +157,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 }
 
-                // Save report to database
+                // Save report and notify administrators
                 if ($error === '') {
+
                     try {
+
+                        // Start database transaction
+                        $pdo->beginTransaction();
+
+                        // Insert item report
                         $sql = "INSERT INTO items
                                 (
                                     user_id,
@@ -167,6 +193,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $image_path
                         ]);
 
+                        // Get all active administrators
+                        $adminStmt = $pdo->query("
+                            SELECT user_id
+                            FROM users
+                            WHERE role = 'admin'
+                            AND account_status = 'active'
+                        ");
+
+                        $admins = $adminStmt->fetchAll();
+
+                        // Prepare notification
+                        $notificationStmt = $pdo->prepare("
+                            INSERT INTO notifications
+                            (user_id, message)
+                            VALUES (?, ?)
+                        ");
+
+                        $message = "New " . $report_type .
+                                   " item report submitted by " .
+                                   $_SESSION['full_name'] .
+                                   ": " . $item_name .
+                                   ". Please review it in the admin dashboard.";
+
+                        // Notify every active administrator
+                        foreach ($admins as $admin) {
+
+                            $notificationStmt->execute([
+                                $admin['user_id'],
+                                $message
+                            ]);
+                        }
+
+                        // Save all database changes
+                        $pdo->commit();
+
                         $success = "Your report has been submitted successfully! Please wait for admin approval.";
 
                         // Clear form values
@@ -177,16 +238,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $location = '';
                         $date_reported = '';
 
-                        // Generate a new token
+                        // Generate a new CSRF token
                         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 
-                    } catch (PDOException $e) {
-                        // Remove uploaded image if database insert fails
+                    } catch (Throwable $e) {
+
+                        // Roll back database changes
+                        if ($pdo->inTransaction()) {
+                            $pdo->rollBack();
+                        }
+
+                        // Remove uploaded image if saving fails
                         if ($uploaded_file && file_exists($uploaded_file)) {
                             unlink($uploaded_file);
                         }
 
                         error_log($e->getMessage());
+
                         $error = "Unable to submit your report. Please try again.";
                     }
                 }
@@ -211,6 +279,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
     <div class="container">
+
         <a class="navbar-brand fw-bold" href="dashboard.php">
             ChuyZ FindIt
         </a>
@@ -221,27 +290,47 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </button>
 
         <div class="collapse navbar-collapse" id="navbarMenu">
+
             <ul class="navbar-nav ms-auto">
+
                 <li class="nav-item">
-                    <a class="nav-link" href="dashboard.php">Dashboard</a>
+                    <a class="nav-link" href="dashboard.php">
+                        Dashboard
+                    </a>
                 </li>
 
                 <li class="nav-item">
-                    <a class="nav-link" href="items.php">Browse Items</a>
+                    <a class="nav-link" href="items.php">
+                        Browse Items
+                    </a>
                 </li>
 
                 <li class="nav-item">
-                    <a class="nav-link active" href="report.php">Report Item</a>
+                    <a class="nav-link active" href="report.php">
+                        Report Item
+                    </a>
                 </li>
 
                 <li class="nav-item">
-                    <a class="nav-link" href="claims.php">My Claims</a>
+                    <a class="nav-link" href="claims.php">
+                        My Claims
+                    </a>
                 </li>
 
                 <li class="nav-item">
-                    <a class="nav-link" href="logout.php">Logout</a>
+                    <a class="nav-link" href="notifications.php">
+                        Notifications
+                    </a>
                 </li>
-            </ul>   
+
+                <li class="nav-item">
+                    <a class="nav-link" href="logout.php">
+                        Logout
+                    </a>
+                </li>
+
+            </ul>
+
         </div>
     </div>
 </nav>
@@ -271,30 +360,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         </div>
                     <?php endif; ?>
 
-                    <form method="POST" action="report.php" enctype="multipart/form-data">
+                    <form method="POST"
+                          action="report.php"
+                          enctype="multipart/form-data">
 
-                        <input type="hidden" name="csrf_token"
+                        <input type="hidden"
+                               name="csrf_token"
                                value="<?= htmlspecialchars($_SESSION['csrf_token']) ?>">
 
                         <div class="mb-3">
+
                             <label class="form-label fw-semibold">
                                 Item Name
                             </label>
 
-                            <input type="text" name="item_name"
+                            <input type="text"
+                                   name="item_name"
                                    class="form-control"
                                    placeholder="Enter the item name"
                                    maxlength="150"
                                    value="<?= htmlspecialchars($item_name) ?>"
                                    required>
+
                         </div>
 
                         <div class="mb-3">
+
                             <label class="form-label fw-semibold">
                                 Report Type
                             </label>
 
-                            <select name="report_type" class="form-select" required>
+                            <select name="report_type"
+                                    class="form-select"
+                                    required>
+
                                 <option value="">Select report type</option>
 
                                 <option value="lost"
@@ -306,78 +405,103 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                     <?= $report_type === 'found' ? 'selected' : '' ?>>
                                     Found Item
                                 </option>
+
                             </select>
+
                         </div>
 
                         <div class="mb-3">
+
                             <label class="form-label fw-semibold">
                                 Category
                             </label>
 
-                            <select name="category_id" class="form-select" required>
+                            <select name="category_id"
+                                    class="form-select"
+                                    required>
+
                                 <option value="">Select category</option>
 
                                 <?php foreach ($categories as $category): ?>
+
                                     <option value="<?= $category['category_id'] ?>"
                                         <?= (string)$category_id === (string)$category['category_id'] ? 'selected' : '' ?>>
+
                                         <?= htmlspecialchars($category['category_name']) ?>
+
                                     </option>
+
                                 <?php endforeach; ?>
 
                             </select>
+
                         </div>
 
                         <div class="mb-3">
+
                             <label class="form-label fw-semibold">
                                 Description
                             </label>
 
-                            <textarea name="description" class="form-control"
+                            <textarea name="description"
+                                      class="form-control"
                                       rows="4"
                                       placeholder="Describe the item, including its color, brand, or other details."
                                       required><?= htmlspecialchars($description) ?></textarea>
+
                         </div>
 
                         <div class="mb-3">
+
                             <label class="form-label fw-semibold">
                                 Location
                             </label>
 
-                            <input type="text" name="location"
+                            <input type="text"
+                                   name="location"
                                    class="form-control"
                                    placeholder="Where was the item lost or found?"
                                    maxlength="150"
                                    value="<?= htmlspecialchars($location) ?>"
                                    required>
+
                         </div>
 
                         <div class="mb-3">
+
                             <label class="form-label fw-semibold">
                                 Date Lost or Found
                             </label>
 
-                            <input type="date" name="date_reported"
+                            <input type="date"
+                                   name="date_reported"
                                    class="form-control"
                                    value="<?= htmlspecialchars($date_reported) ?>"
                                    max="<?= date('Y-m-d') ?>"
                                    required>
+
                         </div>
 
                         <div class="mb-4">
+
                             <label class="form-label fw-semibold">
                                 Item Image (Optional)
                             </label>
 
-                            <input type="file" name="image"
+                            <input type="file"
+                                   name="image"
                                    class="form-control"
                                    accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
 
                             <div class="form-text">
-                                Accepted formats: JPG, PNG, WEBP. Maximum size: 5MB.
+                                Accepted formats: JPG, PNG, WEBP.
+                                Maximum size: 5MB.
                             </div>
+
                         </div>
 
                         <div class="d-flex gap-2">
+
                             <button type="submit" class="btn btn-primary">
                                 Submit Report
                             </button>
@@ -385,6 +509,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             <a href="dashboard.php" class="btn btn-secondary">
                                 Cancel
                             </a>
+
                         </div>
 
                     </form>
