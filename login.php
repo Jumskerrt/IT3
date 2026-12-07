@@ -1,4 +1,3 @@
-
 <?php
 require_once 'config.php';
 
@@ -131,6 +130,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         </button>
 
                     </form>
+
+                    <!-- GOOGLE LOGIN -->
+                    <div class="text-center my-3">
+                        <span class="text-muted">OR</span>
+                    </div>
+
+                    <a href="auth/redirect.php"
+                       class="btn btn-outline-dark w-100">
+
+                        <img
+                            src="https://developers.google.com/identity/images/g-logo.png"
+                            width="20"
+                            height="20"
+                            class="me-2"
+                            alt="Google"
+                        >
+
+                        Continue with Google
+                    </a>
 
                     <p class="text-center mt-4 mb-0">
                         Don't have an account?
