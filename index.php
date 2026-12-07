@@ -1,6 +1,5 @@
-
 <?php
-require_once 'config.php';
+require_once __DIR__ . '/config/config.php';
 ?>
 
 <!DOCTYPE html>
@@ -45,6 +44,10 @@ require_once 'config.php';
 
         <a href="register.php" class="btn btn-outline-primary btn-lg">
             Create Account
+        </a>
+
+        <a href="auth/redirect.php" class="btn btn-outline-danger btn-lg">
+            Continue with Google
         </a>
     </div>
 
