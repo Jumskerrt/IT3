@@ -8,10 +8,13 @@ if (!isset($_SESSION['user_id'])) {
     exit;
 }
 
+// Only students can access this page
 if ($_SESSION['role'] !== 'student') {
     header("Location: admin.php");
     exit;
 }
+
+$user_id = (int) $_SESSION['user_id'];
 
 // Search and filter
 $search = trim($_GET['search'] ?? '');
@@ -39,12 +42,13 @@ if ($search !== '') {
               )";
 
     $keyword = "%$search%";
-    $params = array_merge($params, [
+
+    $params = [
         $keyword,
         $keyword,
         $keyword,
         $keyword
-    ]);
+    ];
 }
 
 if (in_array($filter, ['lost', 'found'], true)) {
@@ -58,33 +62,54 @@ $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $items = $stmt->fetchAll();
 
+// Get unread notification count
+$stmt = $pdo->prepare("
+    SELECT COUNT(*)
+    FROM notifications
+    WHERE user_id = ?
+    AND is_read = 0
+");
+
+$stmt->execute([$user_id]);
+$unread_count = (int) $stmt->fetchColumn();
+
+// Item status label
 function itemStatusLabel($status)
 {
     switch ($status) {
         case 'approved':
             return 'Available';
+
         case 'claim_pending':
             return 'Claim Pending';
+
         case 'claimed':
             return 'Claimed';
+
         case 'returned':
             return 'Returned';
+
         default:
             return ucfirst($status);
     }
 }
 
+// Item status badge color
 function itemStatusClass($status)
 {
     switch ($status) {
         case 'approved':
             return 'success';
+
         case 'claim_pending':
             return 'warning';
+
         case 'claimed':
             return 'secondary';
+
         case 'returned':
             return 'info';
+
         default:
             return 'secondary';
     }
@@ -93,6 +118,7 @@ function itemStatusClass($status)
 
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -105,62 +131,102 @@ function itemStatusClass($status)
 <body class="bg-light">
 
 <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+
     <div class="container">
 
         <a class="navbar-brand fw-bold" href="dashboard.php">
             ChuyZ FindIt
         </a>
 
-        <button class="navbar-toggler" type="button"
-                data-bs-toggle="collapse" data-bs-target="#navbarMenu">
+        <button class="navbar-toggler"
+                type="button"
+                data-bs-toggle="collapse"
+                data-bs-target="#navbarMenu">
+
             <span class="navbar-toggler-icon"></span>
+
         </button>
 
         <div class="collapse navbar-collapse" id="navbarMenu">
+
             <ul class="navbar-nav ms-auto">
 
                 <li class="nav-item">
-                    <a class="nav-link" href="dashboard.php">Dashboard</a>
+                    <a class="nav-link" href="dashboard.php">
+                        Dashboard
+                    </a>
                 </li>
 
                 <li class="nav-item">
-                    <a class="nav-link active" href="items.php">Browse Items</a>
+                    <a class="nav-link active" href="items.php">
+                        Browse Items
+                    </a>
                 </li>
 
                 <li class="nav-item">
-                    <a class="nav-link" href="report.php">Report Item</a>
+                    <a class="nav-link" href="report.php">
+                        Report Item
+                    </a>
                 </li>
 
                 <li class="nav-item">
-                    <a class="nav-link" href="claims.php">My Claims</a>
+                    <a class="nav-link" href="claims.php">
+                        My Claims
+                    </a>
                 </li>
 
                 <li class="nav-item">
-                    <a class="nav-link" href="logout.php">Logout</a>
+                    <a class="nav-link" href="notifications.php">
+                        Notifications
+
+                        <?php if ($unread_count > 0): ?>
+                            <span class="badge bg-danger">
+                                <?= $unread_count ?>
+                            </span>
+                        <?php endif; ?>
+
+                    </a>
+                </li>
+
+                <li class="nav-item">
+                    <a class="nav-link" href="logout.php">
+                        Logout
+                    </a>
                 </li>
 
             </ul>
+
         </div>
+
     </div>
+
 </nav>
 
 <div class="container py-5">
 
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+
         <div>
-            <h2 class="fw-bold">Browse Lost and Found Items</h2>
+
+            <h2 class="fw-bold">
+                Browse Lost and Found Items
+            </h2>
+
             <p class="text-muted mb-0">
                 Find items reported by students.
             </p>
+
         </div>
 
         <a href="report.php" class="btn btn-primary mt-3 mt-md-0">
             Report an Item
         </a>
+
     </div>
 
     <!-- Search and Filter -->
     <div class="card border-0 shadow-sm mb-4">
+
         <div class="card-body">
 
             <form method="GET" action="items.php">
@@ -168,16 +234,19 @@ function itemStatusClass($status)
                 <div class="row g-2">
 
                     <div class="col-md-6">
+
                         <input
                             type="text"
                             name="search"
                             class="form-control"
                             placeholder="Search item, description, or location..."
-                            value="<?= htmlspecialchars($search) ?>"
+                            value="<?= htmlspecialchars($search, ENT_QUOTES, 'UTF-8') ?>"
                         >
+
                     </div>
 
                     <div class="col-md-3">
+
                         <select name="type" class="form-select">
 
                             <option value="">All Items</option>
@@ -193,32 +262,40 @@ function itemStatusClass($status)
                             </option>
 
                         </select>
+
                     </div>
 
                     <div class="col-md-3 d-grid">
+
                         <button type="submit" class="btn btn-primary">
                             Search Items
                         </button>
+
                     </div>
 
                 </div>
 
                 <div class="mt-2">
+
                     <a href="items.php" class="text-decoration-none">
                         Clear Search and Filters
                     </a>
+
                 </div>
 
             </form>
 
         </div>
+
     </div>
 
     <!-- Item Results -->
     <div class="mb-3">
+
         <h5 class="fw-bold">
             Available Reports (<?= count($items) ?>)
         </h5>
+
     </div>
 
     <div class="row g-4">
@@ -231,10 +308,13 @@ function itemStatusClass($status)
 
                     <div class="card h-100 shadow-sm border-0">
 
-                        <?php if (!empty($item['image']) && is_file(__DIR__ . '/' . $item['image'])): ?>
+                        <?php if (
+                            !empty($item['image']) &&
+                            is_file(__DIR__ . '/' . $item['image'])
+                        ): ?>
 
                             <img
-                                src="<?= htmlspecialchars($item['image']) ?>"
+                                src="<?= htmlspecialchars($item['image'], ENT_QUOTES, 'UTF-8') ?>"
                                 class="card-img-top"
                                 alt="Item photo"
                                 style="height: 220px; object-fit: cover;"
@@ -244,7 +324,11 @@ function itemStatusClass($status)
 
                             <div class="bg-secondary-subtle d-flex align-items-center justify-content-center"
                                  style="height: 220px;">
-                                <span class="text-muted">No Image Available</span>
+
+                                <span class="text-muted">
+                                    No Image Available
+                                </span>
+
                             </div>
 
                         <?php endif; ?>
@@ -255,11 +339,15 @@ function itemStatusClass($status)
 
                                 <?php if ($item['report_type'] === 'lost'): ?>
 
-                                    <span class="badge bg-danger">Lost Item</span>
+                                    <span class="badge bg-danger">
+                                        Lost Item
+                                    </span>
 
                                 <?php else: ?>
 
-                                    <span class="badge bg-success">Found Item</span>
+                                    <span class="badge bg-success">
+                                        Found Item
+                                    </span>
 
                                 <?php endif; ?>
 
@@ -302,18 +390,21 @@ function itemStatusClass($status)
 
                         <div class="card-footer bg-white border-0 pb-3">
 
-                            <?php if ($item['status'] === 'approved' && (int)$item['user_id'] !== (int)$_SESSION['user_id']): ?>
-
-                                <a href="claims.php?item_id=<?= (int)$item['item_id'] ?>"
-                                   class="btn btn-primary w-100">
-                                    Claim This Item
-                                </a>
-
-                            <?php elseif ((int)$item['user_id'] === (int)$_SESSION['user_id']): ?>
+                            <?php if ((int) $item['user_id'] === $user_id): ?>
 
                                 <button class="btn btn-outline-secondary w-100" disabled>
                                     Your Report
                                 </button>
+
+                            <?php elseif (
+                                $item['report_type'] === 'found' &&
+                                $item['status'] === 'approved'
+                            ): ?>
+
+                                <a href="claims.php?item_id=<?= (int) $item['item_id'] ?>"
+                                   class="btn btn-primary w-100">
+                                    Claim This Item
+                                </a>
 
                             <?php else: ?>
 
@@ -336,9 +427,12 @@ function itemStatusClass($status)
             <div class="col-12">
 
                 <div class="card border-0 shadow-sm">
+
                     <div class="card-body text-center py-5">
 
-                        <h5 class="fw-bold">No Items Found</h5>
+                        <h5 class="fw-bold">
+                            No Items Found
+                        </h5>
 
                         <p class="text-muted mb-3">
                             There are no approved items matching your search.
@@ -349,6 +443,7 @@ function itemStatusClass($status)
                         </a>
 
                     </div>
+
                 </div>
 
             </div>
