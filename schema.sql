@@ -175,9 +175,7 @@ DEFAULT CHARSET=utf8mb4
 COLLATE=utf8mb4_general_ci;
 
 
--- ============================================
--- 6. DEFAULT CATEGORIES
--- ============================================
+
 
 INSERT IGNORE INTO categories (category_name, description)
 VALUES
@@ -210,6 +208,4 @@ VALUES
     'active'
 );
 
--- ============================================
--- END OF DATABASE SCHEMA
--- ============================================
+
