@@ -30,7 +30,7 @@ require_once 'config.php';
 <div class="container py-5 text-center">
 
     <h1 class="fw-bold mb-3">
-        ChuyZ FindIt - Lost and Found Management System
+        ChuyZ FindIt - Smart Lost and Found Management System
     </h1>
 
     <p class="text-muted fs-5">
