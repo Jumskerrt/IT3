@@ -1,4 +1,3 @@
-
 <?php
 require_once 'config.php';
 
@@ -283,54 +282,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             }
 
-            // Activate or deactivate student accounts
-            elseif ($action === 'toggle_user') {
-
-                $user_id = filter_input(INPUT_POST, 'user_id', FILTER_VALIDATE_INT);
-
-                if (!$user_id || $user_id === $admin_id) {
-                    throw new Exception("Invalid account selected.");
-                }
-
-                $stmt = $pdo->prepare("
-                    SELECT user_id, full_name, role, account_status
-                    FROM users
-                    WHERE user_id = ?
-                ");
-
-                $stmt->execute([$user_id]);
-                $user = $stmt->fetch();
-
-                if (!$user || $user['role'] !== 'student') {
-                    throw new Exception("Only student accounts can be changed here.");
-                }
-
-                $new_status = $user['account_status'] === 'active'
-                    ? 'inactive'
-                    : 'active';
-
-                $stmt = $pdo->prepare("
-                    UPDATE users
-                    SET account_status = ?
-                    WHERE user_id = ? AND role = 'student'
-                ");
-
-                $stmt->execute([$new_status, $user_id]);
-
-                $notify = $pdo->prepare("
-                    INSERT INTO notifications (user_id, message)
-                    VALUES (?, ?)
-                ");
-
-                $notify->execute([
-                    $user_id,
-                    "Your account has been " . $new_status . " by the administrator."
-                ]);
-
-                $_SESSION['admin_message'] = "Student account successfully " . $new_status . ".";
-
-            }
-
             else {
                 throw new Exception("Invalid admin action.");
             }
@@ -435,16 +386,46 @@ $stmt = $pdo->query("
 
 $approved_claim_list = $stmt->fetchAll();
 
-// Get student accounts
-$stmt = $pdo->query("
-    SELECT user_id, student_number, full_name, email,
-           account_status, created_at
-    FROM users
-    WHERE role = 'student'
-    ORDER BY created_at DESC
+// Reports per day for the last 7 days, split into lost and found (bar chart)
+$chartStmt = $pdo->query("
+    SELECT DATE(created_at) AS day, report_type, COUNT(*) AS cnt
+    FROM items
+    WHERE created_at >= CURDATE() - INTERVAL 6 DAY
+    GROUP BY DATE(created_at), report_type
 ");
 
-$students = $stmt->fetchAll();
+$perDay = [];
+foreach ($chartStmt->fetchAll() as $row) {
+    $perDay[$row['day']][$row['report_type']] = (int) $row['cnt'];
+}
+
+$chartLabels = [];
+$chartLost   = [];
+$chartFound  = [];
+
+for ($i = 6; $i >= 0; $i--) {
+    $date = date('Y-m-d', strtotime("-$i days"));
+    $chartLabels[] = date('D', strtotime($date));
+    $chartLost[]   = $perDay[$date]['lost']  ?? 0;
+    $chartFound[]  = $perDay[$date]['found'] ?? 0;
+}
+
+// Reports by category (pie/doughnut chart)
+$catStmt = $pdo->query("
+    SELECT categories.category_name, COUNT(items.item_id) AS cnt
+    FROM items
+    INNER JOIN categories
+        ON items.category_id = categories.category_id
+    GROUP BY categories.category_id, categories.category_name
+    ORDER BY cnt DESC
+");
+
+$catLabels = [];
+$catCounts = [];
+foreach ($catStmt->fetchAll() as $row) {
+    $catLabels[] = $row['category_name'];
+    $catCounts[] = (int) $row['cnt'];
+}
 
 ?>
 
@@ -458,47 +439,97 @@ $students = $stmt->fetchAll();
     <title>Admin Dashboard - ChuyZ FindIt</title>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <style>
+        .admin-layout { min-height: calc(100vh - 56px); }
+        .admin-sidebar {
+            width: 250px;
+            flex: 0 0 250px;
+            background: #212529;
+            min-height: calc(100vh - 56px);
+            padding: 24px 14px;
+        }
+        .admin-sidebar .sidebar-heading {
+            color: #adb5bd;
+            font-size: .75rem;
+            font-weight: 700;
+            letter-spacing: .08em;
+            padding: 0 12px;
+            margin-bottom: 12px;
+            text-transform: uppercase;
+        }
+        .admin-sidebar .nav-link {
+            color: #dee2e6;
+            border-radius: 8px;
+            padding: 11px 12px;
+            margin-bottom: 6px;
+        }
+        .admin-sidebar .nav-link:hover,
+        .admin-sidebar .nav-link.active {
+            color: #fff;
+            background: #495057;
+        }
+        @media (max-width: 767.98px) {
+            .admin-layout { display: block !important; }
+            .admin-sidebar {
+                width: 100%;
+                min-height: auto;
+                padding: 12px;
+            }
+            .admin-sidebar .nav { flex-direction: row; gap: 8px; }
+            .admin-sidebar .nav-link { margin: 0; }
+        }
+
+        .chart-container {
+            position: relative;
+            width: 100%;
+            height: 320px;
+            min-height: 320px;
+        }
+
+        .chart-container canvas {
+            max-width: 100%;
+        }
+
+        @media (max-width: 991.98px) {
+            .chart-container {
+                height: 300px;
+                min-height: 300px;
+            }
+        }
+    </style>
 </head>
 
 <body class="bg-light">
 
-<nav class="navbar navbar-expand-lg navbar-dark bg-dark">
-    <div class="container">
-
-        <a class="navbar-brand fw-bold" href="admin.php">
-            ChuyZ FindIt | Admin
-        </a>
-
-        <button class="navbar-toggler" type="button"
-                data-bs-toggle="collapse" data-bs-target="#navbarMenu">
-            <span class="navbar-toggler-icon"></span>
-        </button>
-
-        <div class="collapse navbar-collapse" id="navbarMenu">
-
-            <ul class="navbar-nav ms-auto">
-
-                <li class="nav-item">
-                    <a class="nav-link active" href="admin.php">Dashboard</a>
-                </li>
-
-                <li class="nav-item">
-                    <a class="nav-link" href="logout.php">Logout</a>
-                </li>
-
-            </ul>
-
-        </div>
+<nav class="navbar navbar-dark bg-dark">
+    <div class="container-fluid px-4">
+        <a class="navbar-brand fw-bold" href="admin.php">ChuyZ FindIt | Admin</a>
+        <a class="btn btn-outline-light btn-sm" href="logout.php">Logout</a>
     </div>
 </nav>
 
-<div class="container py-5">
+<div class="admin-layout d-flex">
+    <aside class="admin-sidebar">
+        <div class="sidebar-heading">Main Menu</div>
+        <ul class="nav nav-pills flex-column">
+            <li class="nav-item">
+                <a class="nav-link active" href="admin.php">Dashboard</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link" href="manage_accounts.php">Manage Accounts</a>
+            </li>
+        </ul>
+    </aside>
+
+    <main class="flex-grow-1">
+      <div class="container-fluid px-4 px-lg-5 py-5">
 
     <div class="mb-4">
         <h2 class="fw-bold">Admin Dashboard</h2>
         <p class="text-muted">
             Welcome, <?= htmlspecialchars($_SESSION['full_name']) ?>.
-            Manage reports, claims, and student accounts.
+            Manage item reports and student claims.
         </p>
     </div>
 
@@ -559,6 +590,61 @@ $students = $stmt->fetchAll();
                     <p class="text-muted mb-1">Completed Claims</p>
                     <h3 class="fw-bold text-success"><?= (int)$completed_claims ?></h3>
                 </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Charts -->
+    <div class="row g-4 mb-5 align-items-stretch">
+
+        <!-- Bar Chart: Reports in the Last 7 Days -->
+        <div class="col-lg-6 d-flex">
+            <div class="card border-0 shadow-sm w-100">
+
+                <div class="card-header bg-white py-3">
+                    <h5 class="fw-bold mb-0">
+                        Reports in the Last 7 Days
+                    </h5>
+                </div>
+
+                <div class="card-body d-flex flex-column">
+                    <div class="chart-container">
+                        <canvas id="reportsChart"></canvas>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- Doughnut Chart: Reports by Category -->
+        <div class="col-lg-6 d-flex">
+            <div class="card border-0 shadow-sm w-100">
+
+                <div class="card-header bg-white py-3">
+                    <h5 class="fw-bold mb-0">
+                        Reports by Category
+                    </h5>
+                </div>
+
+                <div class="card-body d-flex flex-column">
+                    <?php if (count($catCounts) > 0): ?>
+
+                        <div class="chart-container">
+                            <canvas id="categoryChart"></canvas>
+                        </div>
+
+                    <?php else: ?>
+
+                        <div class="d-flex flex-grow-1 justify-content-center align-items-center">
+                            <p class="text-muted mb-0">
+                                No reports yet.
+                            </p>
+                        </div>
+
+                    <?php endif; ?>
+                </div>
+
             </div>
         </div>
 
@@ -890,104 +976,89 @@ $students = $stmt->fetchAll();
         </div>
     </div>
 
-    <!-- Student Accounts -->
-    <div class="card border-0 shadow-sm mb-5">
 
-        <div class="card-header bg-white py-3">
-            <h5 class="fw-bold mb-0">
-                Manage Student Accounts (<?= count($students) ?>)
-            </h5>
-        </div>
-
-        <div class="card-body">
-
-            <?php if (count($students) > 0): ?>
-
-                <div class="table-responsive">
-
-                    <table class="table table-hover align-middle">
-
-                        <thead class="table-light">
-                            <tr>
-                                <th>Student Number</th>
-                                <th>Full Name</th>
-                                <th>Email</th>
-                                <th>Account Status</th>
-                                <th>Action</th>
-                            </tr>
-                        </thead>
-
-                        <tbody>
-
-                            <?php foreach ($students as $student): ?>
-
-                                <tr>
-
-                                    <td>
-                                        <?= htmlspecialchars($student['student_number'] ?? '') ?>
-                                    </td>
-
-                                    <td>
-                                        <?= htmlspecialchars($student['full_name']) ?>
-                                    </td>
-
-                                    <td>
-                                        <?= htmlspecialchars($student['email']) ?>
-                                    </td>
-
-                                    <td>
-
-                                        <span class="badge bg-<?= $student['account_status'] === 'active' ? 'success' : 'secondary' ?>">
-                                            <?= htmlspecialchars(ucfirst($student['account_status'])) ?>
-                                        </span>
-
-                                    </td>
-
-                                    <td>
-
-                                        <form method="POST">
-
-                                            <input type="hidden" name="csrf_token"
-                                                   value="<?= htmlspecialchars($_SESSION['csrf_token']) ?>">
-
-                                            <input type="hidden" name="user_id"
-                                                   value="<?= (int)$student['user_id'] ?>">
-
-                                            <button type="submit" name="action"
-                                                    value="toggle_user"
-                                                    class="btn btn-<?= $student['account_status'] === 'active' ? 'danger' : 'success' ?> btn-sm"
-                                                    onclick="return confirm('Change this student account status?')">
-
-                                                <?= $student['account_status'] === 'active' ? 'Deactivate' : 'Activate' ?>
-
-                                            </button>
-
-                                        </form>
-
-                                    </td>
-
-                                </tr>
-
-                            <?php endforeach; ?>
-
-                        </tbody>
-
-                    </table>
-
-                </div>
-
-            <?php else: ?>
-
-                <p class="text-muted text-center py-4 mb-0">
-                    No student accounts found.
-                </p>
-
-            <?php endif; ?>
-
-        </div>
-    </div>
-
+      </div>
+    </main>
 </div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+new Chart(document.getElementById('reportsChart').getContext('2d'), {
+    type: 'bar',
+    data: {
+        labels: <?= json_encode($chartLabels) ?>,
+        datasets: [
+            {
+                label: 'Lost',
+                data: <?= json_encode($chartLost) ?>,
+                backgroundColor: '#dc2626',
+                borderRadius: 4
+            },
+            {
+                label: 'Found',
+                data: <?= json_encode($chartFound) ?>,
+                backgroundColor: '#16a34a',
+                borderRadius: 4
+            }
+        ]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+            legend: { position: 'bottom' }
+        },
+        scales: {
+            y: {
+                beginAtZero: true,
+                ticks: { stepSize: 1 },
+                grid: { color: '#eeeeee' }
+            },
+            x: {
+                grid: { display: false }
+            }
+        }
+    }
+});
+</script>
+
+<?php if (count($catCounts) > 0): ?>
+<script>
+new Chart(document.getElementById('categoryChart').getContext('2d'), {
+    type: 'doughnut',
+    data: {
+        labels: <?= json_encode($catLabels) ?>,
+        datasets: [{
+            data: <?= json_encode($catCounts) ?>,
+            backgroundColor: [
+                '#4f46e5', '#16a34a', '#f59e0b',
+                '#dc2626', '#9333ea', '#0891b2',
+                '#64748b', '#db2777'
+            ],
+            borderWidth: 2,
+            borderColor: '#ffffff'
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '60%',
+        plugins: {
+            legend: { position: 'bottom' },
+            tooltip: {
+                callbacks: {
+                    label: function (ctx) {
+                        const total = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                        const pct = total > 0 ? Math.round((ctx.parsed / total) * 100) : 0;
+                        return ` ${ctx.label}: ${ctx.parsed} (${pct}%)`;
+                    }
+                }
+            }
+        }
+    }
+});
+</script>
+<?php endif; ?>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
 
