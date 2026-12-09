@@ -51,4 +51,12 @@ if (session_status() === PHP_SESSION_NONE) {
 // Project URL
 define('BASE_URL', '/ChuyZ_FindIt/');
 
-?>
+// Add the site stylesheet to every page automatically
+ob_start(function ($html) {
+    $link = '<link href="' . BASE_URL . 'assets/style.css" rel="stylesheet">' . "\n";
+    $pos = stripos($html, '</head>');
+    if ($pos === false) {
+        return $html;
+    }
+    return substr_replace($html, $link, $pos, 0);
+});
