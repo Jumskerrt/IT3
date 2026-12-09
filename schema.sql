@@ -1,10 +1,4 @@
 
--- ============================================
--- ChuyZ FindIt
--- Smart Lost and Found Management System
--- Database Schema
--- ============================================
-
 CREATE DATABASE IF NOT EXISTS ChuyZ_FindIt
 CHARACTER SET utf8mb4
 COLLATE utf8mb4_general_ci;
