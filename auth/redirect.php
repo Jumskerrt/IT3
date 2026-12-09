@@ -1,3 +1,4 @@
+
 <?php
 
 require_once __DIR__ . '/../config.php';
@@ -9,8 +10,12 @@ $client->setClientId(GOOGLE_CLIENT_ID);
 $client->setClientSecret(GOOGLE_CLIENT_SECRET);
 $client->setRedirectUri(GOOGLE_REDIRECT_URI);
 
+// Request permissions
 $client->addScope('email');
 $client->addScope('profile');
+
+// Force Google account selection
+$client->setPrompt('select_account');
 
 // Generate OAuth state
 $_SESSION['oauth_state'] = bin2hex(random_bytes(16));
