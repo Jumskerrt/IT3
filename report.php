@@ -1,6 +1,6 @@
 
 <?php
-require_once 'config.php';
+require_once __DIR__ . '/config.php';
 
 // Check if the user is logged in
 if (!isset($_SESSION['user_id'])) {
