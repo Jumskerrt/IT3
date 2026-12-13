@@ -1,4 +1,3 @@
-
 <?php
 require_once __DIR__ . '/config.php';
 
@@ -98,6 +97,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     <div class="row justify-content-center">
         <div class="col-md-6 col-lg-5">
+
+            <!-- BACK BUTTON -->
+            <a href="index.php" class="btn btn-outline-secondary btn-sm mb-3">
+                &larr; Back to home
+            </a>
 
             <div class="card shadow-sm border-0">
                 <div class="card-body p-4">
