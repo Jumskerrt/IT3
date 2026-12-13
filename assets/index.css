@@ -1,0 +1,119 @@
+/* ChuyZ FindIt - landing page (index.php). Standalone: loads after Bootstrap. */
+
+/* ---------- Tokens (same palette as the app) ---------- */
+.hm {
+    --bg: #f1f3fb;
+    --side: #1e1b4b;
+    --brand: #4f46e5;
+    --brand-dark: #4338ca;
+    --ink: #111827;
+    --muted: #6b7280;
+    --line: #dfe2f1;
+
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+}
+html { scroll-behavior: smooth; }
+section[id] { scroll-margin-top: 4.5rem; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+.hm-container { width: 100%; max-width: 1080px; margin-inline: auto; padding-inline: 1.5rem; }
+.hm h1, .hm h2, .hm h3 { color: var(--ink); letter-spacing: -.03em; }
+
+/* ---------- Buttons ---------- */
+.hm .btn { border-radius: .55rem; font-weight: 600; }
+.hm .btn-primary {
+    --bs-btn-color: #fff; --bs-btn-hover-color: #fff; --bs-btn-active-color: #fff;
+    --bs-btn-bg: var(--brand); --bs-btn-border-color: var(--brand);
+    --bs-btn-hover-bg: var(--brand-dark); --bs-btn-hover-border-color: var(--brand-dark);
+    --bs-btn-active-bg: var(--brand-dark); --bs-btn-active-border-color: var(--brand-dark);
+}
+.hm .btn-outline-primary {
+    --bs-btn-color: var(--brand); --bs-btn-border-color: #c7c9ee;
+    --bs-btn-hover-bg: #fff; --bs-btn-hover-color: var(--brand-dark); --bs-btn-hover-border-color: var(--brand);
+    --bs-btn-active-bg: #fff; --bs-btn-active-color: var(--brand-dark); --bs-btn-active-border-color: var(--brand);
+}
+.hm a:focus-visible, .hm .btn:focus-visible { outline: 3px solid rgba(79, 70, 229, .45); outline-offset: 2px; }
+
+/* ---------- Top bar ---------- */
+.hm-top {
+    position: sticky; top: 0; z-index: 20;
+    background: rgba(241, 243, 251, .88);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+}
+.hm-top-in { display: flex; justify-content: space-between; align-items: center; padding-block: .85rem; }
+.hm-brand {
+    display: inline-flex; align-items: center; gap: .6rem;
+    font-weight: 700; font-size: 1.1rem; letter-spacing: -.02em;
+    color: var(--ink); text-decoration: none;
+}
+.hm-mark { width: 30px; height: 30px; border-radius: .5rem; background: var(--side); display: grid; place-items: center; }
+.hm-nav { display: flex; align-items: center; gap: 1.4rem; }
+.hm-link { color: var(--muted); text-decoration: none; font-weight: 500; }
+.hm-link:hover { color: var(--ink); }
+
+/* ---------- Hero ---------- */
+.hm-hero { padding: clamp(3rem, 8vw, 6rem) 0; }
+.hm-hero-in {
+    display: grid; grid-template-columns: 1.05fr .95fr;
+    gap: clamp(2rem, 5vw, 4.5rem); align-items: center;
+}
+.hm-hero h1 { font-size: clamp(2.3rem, 4.8vw, 3.6rem); font-weight: 800; line-height: 1.07; margin: 0 0 1.1rem; }
+.hm-lead { color: var(--muted); font-size: 1.15rem; line-height: 1.6; max-width: 30rem; margin: 0 0 2rem; }
+.hm-cta { display: flex; flex-wrap: wrap; gap: .75rem; }
+.hm-google {
+    display: inline-flex; align-items: center; gap: .5rem; margin-top: 1.25rem;
+    color: var(--muted); font-size: .9rem; text-decoration: none;
+}
+.hm-google:hover { color: var(--ink); }
+
+/* preview: report list on a dark indigo panel */
+.hm-visual {
+    background: var(--side); border-radius: 1.25rem;
+    padding: clamp(1.25rem, 3vw, 2rem);
+}
+.hm-board { background: #fff; border-radius: .85rem; padding: .25rem 1.1rem; }
+.hm-row { display: flex; align-items: center; gap: .9rem; padding: .9rem 0; border-bottom: 1px solid var(--line); }
+.hm-row:last-child { border-bottom: 0; }
+.hm-row .t { font-weight: 600; line-height: 1.3; }
+.hm-row .s { color: var(--muted); font-size: .85rem; }
+.hm-ava {
+    flex: none; width: 44px; height: 44px; border-radius: .65rem;
+    background: #e4e7f7; color: var(--brand); display: grid; place-items: center;
+}
+.hm-tag { margin-left: auto; flex: none; font-size: .78rem; font-weight: 500; padding: .35em .75em; border-radius: 999px; }
+.hm-tag.found   { background: rgba(21, 128, 61, .12);  color: #15803d; }
+.hm-tag.lost    { background: rgba(185, 28, 28, .12);  color: #b91c1c; }
+.hm-tag.claimed { background: rgba(79, 70, 229, .12);  color: var(--brand-dark); }
+
+/* ---------- How it works ---------- */
+.hm-how { background: #fff; border-block: 1px solid var(--line); padding: clamp(3rem, 7vw, 4.75rem) 0; }
+.hm-how h2 { font-size: clamp(1.6rem, 3vw, 2.1rem); font-weight: 800; margin: 0 0 2.25rem; }
+.hm-steps {
+    list-style: none; margin: 0; padding: 0;
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.5rem;
+}
+.hm-steps li { border-top: 2px solid var(--line); padding-top: 1.5rem; position: relative; }
+.hm-steps li::before { content: ""; position: absolute; top: -2px; left: 0; width: 3rem; height: 2px; background: var(--brand); }
+.hm-steps .n {
+    width: 32px; height: 32px; border-radius: 50%;
+    background: var(--brand); color: #fff; font-size: .85rem; font-weight: 700;
+    display: grid; place-items: center; margin-bottom: 1rem;
+}
+.hm-steps h3 { font-size: 1.2rem; font-weight: 700; margin: 0 0 .35rem; }
+.hm-steps p { margin: 0; color: var(--muted); line-height: 1.6; max-width: 20rem; }
+
+/* ---------- Footer ---------- */
+.hm-foot { text-align: center; color: var(--muted); font-size: .85rem; padding: 1.75rem 1rem 2rem; }
+
+/* ---------- Tablet / mobile ---------- */
+@media (max-width: 899.98px) {
+    .hm-hero-in { grid-template-columns: 1fr; }
+    .hm-steps { grid-template-columns: 1fr; gap: 1.75rem; }
+}
+@media (max-width: 480px) {
+    .hm-cta .btn { flex: 1 1 100%; }
+}
