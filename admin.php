@@ -17,6 +17,20 @@ $error = '';
 $success = $_SESSION['admin_message'] ?? '';
 unset($_SESSION['admin_message']);
 
+// Which page of the admin panel to show
+$titles = [
+    'dashboard' => 'Admin Dashboard',
+    'reports'   => 'Pending Item Reports',
+    'claims'    => 'Pending Student Claims',
+    'returns'   => 'Approved Claims Awaiting Return',
+];
+
+$view = $_GET['view'] ?? 'dashboard';
+
+if (!is_string($view) || !isset($titles[$view])) {
+    $view = 'dashboard';
+}
+
 // Generate CSRF token
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
@@ -67,7 +81,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     SET status = ?, admin_remarks = ?
                     WHERE item_id = ? AND status = 'pending'
                 ");
-
                 $stmt->execute([
                     $new_status,
                     $remarks !== '' ? $remarks : null,
@@ -121,7 +134,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     WHERE claims.claim_id = ?
                     FOR UPDATE
                 ");
-
                 $stmt->execute([$claim_id]);
                 $claim = $stmt->fetch();
 
@@ -144,7 +156,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             reviewed_at = NOW()
                         WHERE claim_id = ?
                     ");
-
                     $stmt->execute([
                         $admin_id,
                         $remarks !== '' ? $remarks : null,
@@ -157,7 +168,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         SET status = 'claimed'
                         WHERE item_id = ?
                     ");
-
                     $stmt->execute([$claim['item_id']]);
 
                     $message = "Your claim for \"" . $claim['item_name'] . "\" has been approved. Please coordinate with the school administrator for the return of the item.";
@@ -175,7 +185,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             reviewed_at = NOW()
                         WHERE claim_id = ?
                     ");
-
                     $stmt->execute([
                         $admin_id,
                         $remarks !== '' ? $remarks : null,
@@ -188,7 +197,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         SET status = 'approved'
                         WHERE item_id = ? AND status = 'claim_pending'
                     ");
-
                     $stmt->execute([$claim['item_id']]);
 
                     $message = "Your claim for \"" . $claim['item_name'] . "\" has been rejected.";
@@ -204,11 +212,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     INSERT INTO notifications (user_id, message)
                     VALUES (?, ?)
                 ");
-
-                $notify->execute([
-                    $claim['user_id'],
-                    $message
-                ]);
+                $notify->execute([$claim['user_id'], $message]);
 
                 $pdo->commit();
 
@@ -236,7 +240,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     WHERE claims.claim_id = ?
                     FOR UPDATE
                 ");
-
                 $stmt->execute([$claim_id]);
                 $claim = $stmt->fetch();
 
@@ -255,7 +258,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         reviewed_at = NOW()
                     WHERE claim_id = ?
                 ");
-
                 $stmt->execute([$admin_id, $claim_id]);
 
                 $stmt = $pdo->prepare("
@@ -263,14 +265,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     SET status = 'returned'
                     WHERE item_id = ?
                 ");
-
                 $stmt->execute([$claim['item_id']]);
 
                 $notify = $pdo->prepare("
                     INSERT INTO notifications (user_id, message)
                     VALUES (?, ?)
                 ");
-
                 $notify->execute([
                     $claim['user_id'],
                     "Your claim for \"" . $claim['item_name'] . "\" has been marked as completed. The item has been returned."
@@ -293,7 +293,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 
-            header("Location: admin.php");
+            header("Location: admin.php?view=" . $view);
             exit;
 
         } catch (Exception $e) {
@@ -346,7 +346,6 @@ $stmt = $pdo->query("
     WHERE items.status = 'pending'
     ORDER BY items.created_at DESC
 ");
-
 $pending_reports = $stmt->fetchAll();
 
 // Get pending claims
@@ -365,7 +364,6 @@ $stmt = $pdo->query("
     WHERE claims.claim_status = 'pending'
     ORDER BY claims.claim_date DESC
 ");
-
 $pending_claim_list = $stmt->fetchAll();
 
 // Get approved claims awaiting completion
@@ -383,7 +381,6 @@ $stmt = $pdo->query("
     WHERE claims.claim_status = 'approved'
     ORDER BY claims.reviewed_at DESC
 ");
-
 $approved_claim_list = $stmt->fetchAll();
 
 // Reports per day for the last 7 days, split into lost and found (bar chart)
@@ -426,7 +423,6 @@ foreach ($catStmt->fetchAll() as $row) {
     $catLabels[] = $row['category_name'];
     $catCounts[] = (int) $row['cnt'];
 }
-
 ?>
 
 <!DOCTYPE html>
@@ -436,7 +432,7 @@ foreach ($catStmt->fetchAll() as $row) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Admin Dashboard - ChuyZ FindIt</title>
+    <title><?= $titles[$view] ?> - ChuyZ FindIt</title>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
 
@@ -469,6 +465,8 @@ foreach ($catStmt->fetchAll() as $row) {
             color: #fff;
             background: #495057;
         }
+        .admin-main { min-width: 0; }
+
         @media (max-width: 767.98px) {
             .admin-layout { display: block !important; }
             .admin-sidebar {
@@ -476,7 +474,7 @@ foreach ($catStmt->fetchAll() as $row) {
                 min-height: auto;
                 padding: 12px;
             }
-            .admin-sidebar .nav { flex-direction: row; gap: 8px; }
+            .admin-sidebar .nav { flex-direction: row; flex-wrap: wrap; gap: 8px; }
             .admin-sidebar .nav-link { margin: 0; }
         }
 
@@ -514,7 +512,25 @@ foreach ($catStmt->fetchAll() as $row) {
         <div class="sidebar-heading">Main Menu</div>
         <ul class="nav nav-pills flex-column">
             <li class="nav-item">
-                <a class="nav-link active" href="admin.php">Dashboard</a>
+                <a class="nav-link <?= $view === 'dashboard' ? 'active' : '' ?>" href="admin.php">Dashboard</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link d-flex justify-content-between align-items-center gap-2 <?= $view === 'reports' ? 'active' : '' ?>" href="admin.php?view=reports">
+                    Pending Reports
+                    <span class="badge bg-warning text-dark"><?= count($pending_reports) ?></span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link d-flex justify-content-between align-items-center gap-2 <?= $view === 'claims' ? 'active' : '' ?>" href="admin.php?view=claims">
+                    Student Claims
+                    <span class="badge bg-primary"><?= count($pending_claim_list) ?></span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link d-flex justify-content-between align-items-center gap-2 <?= $view === 'returns' ? 'active' : '' ?>" href="admin.php?view=returns">
+                    Awaiting Return
+                    <span class="badge bg-success"><?= count($approved_claim_list) ?></span>
+                </a>
             </li>
             <li class="nav-item">
                 <a class="nav-link" href="manage_accounts.php">Manage Accounts</a>
@@ -522,11 +538,11 @@ foreach ($catStmt->fetchAll() as $row) {
         </ul>
     </aside>
 
-    <main class="flex-grow-1">
+    <main class="admin-main flex-grow-1">
       <div class="container-fluid px-4 px-lg-5 py-5">
 
     <div class="mb-4">
-        <h2 class="fw-bold">Admin Dashboard</h2>
+        <h2 class="fw-bold"><?= $titles[$view] ?></h2>
         <p class="text-muted">
             Welcome, <?= htmlspecialchars($_SESSION['full_name']) ?>.
             Manage item reports and student claims.
@@ -544,6 +560,8 @@ foreach ($catStmt->fetchAll() as $row) {
             <?= htmlspecialchars($error) ?>
         </div>
     <?php endif; ?>
+
+<?php if ($view === 'dashboard'): ?>
 
     <!-- Statistics -->
     <div class="row g-3 mb-5">
@@ -601,54 +619,42 @@ foreach ($catStmt->fetchAll() as $row) {
         <!-- Bar Chart: Reports in the Last 7 Days -->
         <div class="col-lg-6 d-flex">
             <div class="card border-0 shadow-sm w-100">
-
                 <div class="card-header bg-white py-3">
-                    <h5 class="fw-bold mb-0">
-                        Reports in the Last 7 Days
-                    </h5>
+                    <h5 class="fw-bold mb-0">Reports in the Last 7 Days</h5>
                 </div>
-
                 <div class="card-body d-flex flex-column">
                     <div class="chart-container">
                         <canvas id="reportsChart"></canvas>
                     </div>
                 </div>
-
             </div>
         </div>
 
         <!-- Doughnut Chart: Reports by Category -->
         <div class="col-lg-6 d-flex">
             <div class="card border-0 shadow-sm w-100">
-
                 <div class="card-header bg-white py-3">
-                    <h5 class="fw-bold mb-0">
-                        Reports by Category
-                    </h5>
+                    <h5 class="fw-bold mb-0">Reports by Category</h5>
                 </div>
-
                 <div class="card-body d-flex flex-column">
                     <?php if (count($catCounts) > 0): ?>
-
                         <div class="chart-container">
                             <canvas id="categoryChart"></canvas>
                         </div>
-
                     <?php else: ?>
-
                         <div class="d-flex flex-grow-1 justify-content-center align-items-center">
-                            <p class="text-muted mb-0">
-                                No reports yet.
-                            </p>
+                            <p class="text-muted mb-0">No reports yet.</p>
                         </div>
-
                     <?php endif; ?>
                 </div>
-
             </div>
         </div>
 
     </div>
+
+<?php endif; ?>
+
+<?php if ($view === 'reports'): ?>
 
     <!-- Pending Item Reports -->
     <div class="card border-0 shadow-sm mb-5">
@@ -664,7 +670,6 @@ foreach ($catStmt->fetchAll() as $row) {
             <?php if (count($pending_reports) > 0): ?>
 
                 <div class="table-responsive">
-
                     <table class="table table-hover align-middle">
 
                         <thead class="table-light">
@@ -680,15 +685,11 @@ foreach ($catStmt->fetchAll() as $row) {
                         </thead>
 
                         <tbody>
-
                             <?php foreach ($pending_reports as $item): ?>
-
                                 <tr>
-
                                     <td>
                                         <?php if (!empty($item['image']) &&
                                             is_file(__DIR__ . '/' . $item['image'])): ?>
-
                                             <img
                                                 src="<?= htmlspecialchars($item['image']) ?>"
                                                 alt="Item"
@@ -697,7 +698,6 @@ foreach ($catStmt->fetchAll() as $row) {
                                                 style="object-fit:cover;"
                                                 class="rounded"
                                             >
-
                                         <?php else: ?>
                                             No image
                                         <?php endif; ?>
@@ -717,27 +717,16 @@ foreach ($catStmt->fetchAll() as $row) {
                                         </span>
                                     </td>
 
-                                    <td>
-                                        <?= htmlspecialchars($item['category_name']) ?>
-                                    </td>
-
-                                    <td>
-                                        <?= htmlspecialchars($item['location']) ?>
-                                    </td>
-
-                                    <td>
-                                        <?= htmlspecialchars($item['full_name']) ?>
-                                    </td>
+                                    <td><?= htmlspecialchars($item['category_name']) ?></td>
+                                    <td><?= htmlspecialchars($item['location']) ?></td>
+                                    <td><?= htmlspecialchars($item['full_name']) ?></td>
 
                                     <td style="min-width:230px;">
-
                                         <form method="POST" class="mb-2">
                                             <input type="hidden" name="csrf_token"
                                                    value="<?= htmlspecialchars($_SESSION['csrf_token']) ?>">
-
                                             <input type="hidden" name="item_id"
                                                    value="<?= (int)$item['item_id'] ?>">
-
                                             <input type="text" name="remarks"
                                                    class="form-control form-control-sm mb-2"
                                                    placeholder="Admin remarks (optional)">
@@ -755,29 +744,24 @@ foreach ($catStmt->fetchAll() as $row) {
                                                 Reject
                                             </button>
                                         </form>
-
                                     </td>
-
                                 </tr>
-
                             <?php endforeach; ?>
-
                         </tbody>
 
                     </table>
-
                 </div>
 
             <?php else: ?>
-
-                <p class="text-muted text-center py-4 mb-0">
-                    No pending item reports.
-                </p>
-
+                <p class="text-muted text-center py-4 mb-0">No pending item reports.</p>
             <?php endif; ?>
 
         </div>
     </div>
+
+<?php endif; ?>
+
+<?php if ($view === 'claims'): ?>
 
     <!-- Pending Claims -->
     <div class="card border-0 shadow-sm mb-5">
@@ -793,7 +777,6 @@ foreach ($catStmt->fetchAll() as $row) {
             <?php if (count($pending_claim_list) > 0): ?>
 
                 <div class="table-responsive">
-
                     <table class="table table-hover align-middle">
 
                         <thead class="table-light">
@@ -808,41 +791,24 @@ foreach ($catStmt->fetchAll() as $row) {
                         </thead>
 
                         <tbody>
-
                             <?php foreach ($pending_claim_list as $claim): ?>
-
                                 <tr>
-
-                                    <td>
-                                        <strong><?= htmlspecialchars($claim['item_name']) ?></strong>
-                                    </td>
-
-                                    <td>
-                                        <?= htmlspecialchars($claim['full_name']) ?>
-                                    </td>
-
-                                    <td>
-                                        <?= htmlspecialchars($claim['email']) ?>
-                                    </td>
+                                    <td><strong><?= htmlspecialchars($claim['item_name']) ?></strong></td>
+                                    <td><?= htmlspecialchars($claim['full_name']) ?></td>
+                                    <td><?= htmlspecialchars($claim['email']) ?></td>
 
                                     <td style="min-width:220px;">
                                         <?= nl2br(htmlspecialchars($claim['proof_description'])) ?>
                                     </td>
 
-                                    <td>
-                                        <?= htmlspecialchars($claim['claim_date']) ?>
-                                    </td>
+                                    <td><?= htmlspecialchars($claim['claim_date']) ?></td>
 
                                     <td style="min-width:230px;">
-
                                         <form method="POST">
-
                                             <input type="hidden" name="csrf_token"
                                                    value="<?= htmlspecialchars($_SESSION['csrf_token']) ?>">
-
                                             <input type="hidden" name="claim_id"
                                                    value="<?= (int)$claim['claim_id'] ?>">
-
                                             <input type="text" name="remarks"
                                                    class="form-control form-control-sm mb-2"
                                                    placeholder="Admin remarks (optional)">
@@ -859,38 +825,32 @@ foreach ($catStmt->fetchAll() as $row) {
                                                     onclick="return confirm('Reject this claim?')">
                                                 Reject
                                             </button>
-
                                         </form>
-
                                     </td>
-
                                 </tr>
-
                             <?php endforeach; ?>
-
                         </tbody>
 
                     </table>
-
                 </div>
 
             <?php else: ?>
-
-                <p class="text-muted text-center py-4 mb-0">
-                    No pending student claims.
-                </p>
-
+                <p class="text-muted text-center py-4 mb-0">No pending student claims.</p>
             <?php endif; ?>
 
         </div>
     </div>
+
+<?php endif; ?>
+
+<?php if ($view === 'returns'): ?>
 
     <!-- Approved Claims -->
     <div class="card border-0 shadow-sm mb-5">
 
         <div class="card-header bg-white py-3">
             <h5 class="fw-bold mb-0">
-                Approved Claims Awaiting Return
+                Approved Claims Awaiting Return (<?= count($approved_claim_list) ?>)
             </h5>
         </div>
 
@@ -899,7 +859,6 @@ foreach ($catStmt->fetchAll() as $row) {
             <?php if (count($approved_claim_list) > 0): ?>
 
                 <div class="table-responsive">
-
                     <table class="table table-hover align-middle">
 
                         <thead class="table-light">
@@ -913,34 +872,17 @@ foreach ($catStmt->fetchAll() as $row) {
                         </thead>
 
                         <tbody>
-
                             <?php foreach ($approved_claim_list as $claim): ?>
-
                                 <tr>
+                                    <td><?= htmlspecialchars($claim['item_name']) ?></td>
+                                    <td><?= htmlspecialchars($claim['full_name']) ?></td>
+                                    <td><?= htmlspecialchars($claim['email']) ?></td>
+                                    <td><?= htmlspecialchars($claim['reviewed_at'] ?? '') ?></td>
 
                                     <td>
-                                        <?= htmlspecialchars($claim['item_name']) ?>
-                                    </td>
-
-                                    <td>
-                                        <?= htmlspecialchars($claim['full_name']) ?>
-                                    </td>
-
-                                    <td>
-                                        <?= htmlspecialchars($claim['email']) ?>
-                                    </td>
-
-                                    <td>
-                                        <?= htmlspecialchars($claim['reviewed_at'] ?? '') ?>
-                                    </td>
-
-                                    <td>
-
                                         <form method="POST">
-
                                             <input type="hidden" name="csrf_token"
                                                    value="<?= htmlspecialchars($_SESSION['csrf_token']) ?>">
-
                                             <input type="hidden" name="claim_id"
                                                    value="<?= (int)$claim['claim_id'] ?>">
 
@@ -950,37 +892,29 @@ foreach ($catStmt->fetchAll() as $row) {
                                                     onclick="return confirm('Confirm that this item has been returned to the student?')">
                                                 Mark as Completed
                                             </button>
-
                                         </form>
-
                                     </td>
-
                                 </tr>
-
                             <?php endforeach; ?>
-
                         </tbody>
 
                     </table>
-
                 </div>
 
             <?php else: ?>
-
-                <p class="text-muted text-center py-4 mb-0">
-                    No approved claims awaiting return.
-                </p>
-
+                <p class="text-muted text-center py-4 mb-0">No approved claims awaiting return.</p>
             <?php endif; ?>
 
         </div>
     </div>
 
+<?php endif; ?>
 
       </div>
     </main>
 </div>
 
+<?php if ($view === 'dashboard'): ?>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script>
 new Chart(document.getElementById('reportsChart').getContext('2d'), {
@@ -1021,8 +955,9 @@ new Chart(document.getElementById('reportsChart').getContext('2d'), {
     }
 });
 </script>
+<?php endif; ?>
 
-<?php if (count($catCounts) > 0): ?>
+<?php if ($view === 'dashboard' && count($catCounts) > 0): ?>
 <script>
 new Chart(document.getElementById('categoryChart').getContext('2d'), {
     type: 'doughnut',
