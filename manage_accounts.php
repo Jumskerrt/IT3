@@ -80,6 +80,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+// Counts for the sidebar badges
+$pending_items = $pdo->query("
+    SELECT COUNT(*) FROM items WHERE status = 'pending'
+")->fetchColumn();
+
+$pending_claims = $pdo->query("
+    SELECT COUNT(*) FROM claims WHERE claim_status = 'pending'
+")->fetchColumn();
+
+$approved_claims = $pdo->query("
+    SELECT COUNT(*) FROM claims WHERE claim_status = 'approved'
+")->fetchColumn();
+
 // Get student accounts
 $stmt = $pdo->query("
     SELECT user_id, student_number, full_name, email, account_status, created_at
@@ -102,10 +115,11 @@ $students = $stmt->fetchAll();
         .sidebar-heading { color: #adb5bd; font-size: .75rem; font-weight: 700; letter-spacing: .08em; padding: 0 12px; margin-bottom: 12px; text-transform: uppercase; }
         .admin-sidebar .nav-link { color: #dee2e6; border-radius: 8px; padding: 11px 12px; margin-bottom: 6px; }
         .admin-sidebar .nav-link:hover, .admin-sidebar .nav-link.active { color: #fff; background: #495057; }
+        .admin-main { min-width: 0; }
         @media (max-width: 767.98px) {
             .admin-layout { display: block !important; }
             .admin-sidebar { width: 100%; min-height: auto; padding: 12px; }
-            .admin-sidebar .nav { flex-direction: row; gap: 8px; }
+            .admin-sidebar .nav { flex-direction: row; flex-wrap: wrap; gap: 8px; }
             .admin-sidebar .nav-link { margin: 0; }
         }
     </style>
@@ -122,12 +136,34 @@ $students = $stmt->fetchAll();
     <aside class="admin-sidebar">
         <div class="sidebar-heading">Main Menu</div>
         <ul class="nav nav-pills flex-column">
-            <li class="nav-item"><a class="nav-link" href="admin.php">Dashboard</a></li>
-            <li class="nav-item"><a class="nav-link active" href="manage_accounts.php">Manage Accounts</a></li>
+            <li class="nav-item">
+                <a class="nav-link" href="admin.php">Dashboard</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link d-flex justify-content-between align-items-center gap-2" href="admin.php?view=reports">
+                    Pending Reports
+                    <span class="badge bg-warning text-dark"><?= (int)$pending_items ?></span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link d-flex justify-content-between align-items-center gap-2" href="admin.php?view=claims">
+                    Student Claims
+                    <span class="badge bg-primary"><?= (int)$pending_claims ?></span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link d-flex justify-content-between align-items-center gap-2" href="admin.php?view=returns">
+                    Awaiting Return
+                    <span class="badge bg-success"><?= (int)$approved_claims ?></span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link active" href="manage_accounts.php">Manage Accounts</a>
+            </li>
         </ul>
     </aside>
 
-    <main class="flex-grow-1">
+    <main class="admin-main flex-grow-1">
         <div class="container-fluid px-4 px-lg-5 py-5">
             <div class="mb-4">
                 <h2 class="fw-bold">Manage Accounts</h2>
